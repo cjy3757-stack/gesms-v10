@@ -473,7 +473,8 @@ html.large-mode .att-options button{padding:10px 12px;font-size:14px}
 .attendance-bottom-actions{margin-top:22px;padding-top:16px;border-top:1px solid var(--line)}
 
 </style>
-<script src="version.js?v=11.2.4"></script>
+<script src="version.js?v=12.0-stable"></script>
+<script src="year-context.js?v=12.0-stable"></script>
 </head>
 <body>
 <div class="app">
@@ -484,6 +485,10 @@ html.large-mode .att-options button{padding:10px 12px;font-size:14px}
 <b>📱 앱처럼 설치할 수 있습니다.</b>
 <p class="simple-help" style="margin:5px 0 8px">홈 화면에 추가하면 일반 앱처럼 바로 실행할 수 있습니다.</p>
 <button class="action-btn" id="installPwaBtn">앱 설치</button>
+</div>
+<div class="data-sync-panel" style="gap:12px;flex-wrap:wrap">
+  <div><b>관리 연도</b><small id="gesmsYearInfo"></small></div>
+  <label>조회 연도 <select id="gesmsYearSelect" aria-label="관리 연도" style="min-width:120px"></select></label>
 </div>
 <div class="data-sync-panel" id="dataSyncPanel">
   <div>
@@ -643,7 +648,7 @@ html.large-mode .att-options button{padding:10px 12px;font-size:14px}
 <option value="기타">기타</option>
 </select>
 </label>
-<input id="attendanceSearch" placeholder="이름 또는 가족 검색"/>
+<input id="attendanceSearch" placeholder="이름 또는 가족 검색"/> <button type="button" class="action-btn secondary" id="clearAttendanceSearch">검색 초기화</button>
 <div class="service-type-help">예배 종류에 주일학교·학생부·청년부·소그룹모임·부흥집회·기타가 포함되어 있습니다. 실제 진행 날짜를 선택해 출석을 기록하세요.</div>
 </div>
 <div class="attendance-summary">
@@ -735,7 +740,7 @@ html.large-mode .att-options button{padding:10px 12px;font-size:14px}
 <h2 class="section-title">재정</h2>
 <div class="finance-head card">
 <div>
-<h3 style="margin:0">💰 <span id="financePeriod">2026년 6월 재정현황(누적)</span></h3>
+<h3 style="margin:0">💰 <span id="financePeriod">재정현황(누적)</span></h3>
 <p class="finance-note">장년부 재정보고서 기준</p>
 </div>
 <label class="finance-month-select">조회 월 <select id="financeMonth"></select></label>
@@ -827,17 +832,18 @@ html.large-mode .att-options button{padding:10px 12px;font-size:14px}
 <button data-page="settingsPage"><span>⚙️</span>설정</button>
 </div></nav>
 </div>
-<script src="data.js?v=10.9.7"></script>
-<script src="service-data.js?v=10.9.7"></script>
-<script src="office-data.js?v=10.9.7"></script>
-<script src="prayer-static-data.js?v=10.9.7"></script>
-<script src="jszip.min.js?v=10.9.7"></script>
-<script src="member-excel.js?v=10.9.7"></script>
-<script src="stats-v10.7.3.js?v=10.9.7"></script>
-<script src="office-excel.js?v=10.9.7"></script>
-<script src="prayer-excel-v10.8.js?v=11.2.4"></script>
-<script src="finance-data.js?v=11.2.4"></script>
+<script src="data.js?v=12.0-stable"></script>
+<script>GESMS_YEAR.annualScript("service-data.js")</script>
+<script>GESMS_YEAR.annualScript("office-data.js")</script>
+<script>GESMS_YEAR.annualScript("prayer-static-data.js")</script>
+<script src="jszip.min.js?v=12.0-stable"></script>
+<script src="member-excel.js?v=12.0-stable"></script>
+<script src="stats-v10.7.3.js?v=12.0-stable"></script>
+<script src="office-excel.js?v=12.0-stable"></script>
+<script src="prayer-excel-v10.8.js?v=12.0-stable"></script>
+<script>GESMS_YEAR.annualScript("finance-data.js")</script>
 <script>
+const Y=window.GESMS_YEAR;
 const D=window.APP_DATA,$=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const mask=p=>p?p.replace(/(\d{3})-(\d{3,4})-(\d{4})/,'$1-$2-****'):'미기재';
@@ -895,7 +901,22 @@ function renderBirthdayList(){
   root.innerHTML=arr.map(x=>`<article class="birthday-card"><div class="cake">🎂</div><div><h4>${String(x.b.month).padStart(2,'0')}월 ${String(x.b.day).padStart(2,'0')}일 · ${esc(x.member.name)}</h4><p>${esc(x.member.position||'직분 미기재')} · ${esc(familyLabelFor(x.member))}<br>소속1 ${esc(x.member.group1||'소속 미지정')}</p></div></article>`).join('');
 }
 
-const S=window.SERVICE_DATA||[];
+const S=(window.SERVICE_DATA||[]).filter(x=>Y.hasDate(x.date));
+window.SERVICE_DATA=S;
+// Annual workbook refresh: the existing cards and date controls remain unchanged.
+window.updateAnnualServiceData=function(rows){
+  if(Y.year===2026)return;
+  const fresh=(rows||[]).filter(x=>Y.hasDate(x.date)).sort((a,b)=>a.date.localeCompare(b.date));
+  if(!fresh.length)return;
+  S.splice(0,S.length,...fresh);
+  const select=$('#serviceMonth');
+  if(select){const previous=select.value,months=[...new Set(S.map(x=>x.date.slice(5,7)))];
+    select.innerHTML='<option value="">전체 월</option>'+months.map(m=>`<option value="${m}">${Number(m)}월</option>`).join('');
+    select.value=months.includes(previous)?previous:months.includes(Y.month().slice(5,7))?Y.month().slice(5,7):'';
+    renderServices();}
+  if($('#attendanceDate')?.value)renderAttendanceExtras();
+};
+
 function displayDate(iso){
   if(!iso)return '';
   const d=new Date(iso+'T00:00:00');
@@ -904,7 +925,7 @@ function displayDate(iso){
 }
 function renderServices(){
   const month=$('#serviceMonth').value, q=$('#serviceSearch').value.trim().toLowerCase();
-  const today=new Date().toISOString().slice(0,10);
+  const today=Y.ref();
   const arr=S.filter(x=>{
     const mon=x.date.slice(5,7);
     const hay=Object.values(x).join(' ').toLowerCase();
@@ -975,7 +996,7 @@ function attendanceKey(date){return 'gunpoAttendance:'+date+':'+currentServiceTy
 function getAttendance(){
   try{return JSON.parse(localStorage.getItem(attendanceKey($('#attendanceDate').value))||'{}')}catch(e){return{}}
 }
-function saveAttendance(obj){localStorage.setItem(attendanceKey($('#attendanceDate').value),JSON.stringify(obj))}
+function saveAttendance(obj){if(Y.hasDate($('#attendanceDate').value))localStorage.setItem(attendanceKey($('#attendanceDate').value),JSON.stringify(obj))}
 function visitorKey(date,service=currentServiceType()){return 'gunpoVisitors:'+date+':'+service}
 function normalizeVisitorEntries(entries){
   return (Array.isArray(entries)?entries:[]).map((x,i)=>({
@@ -1140,6 +1161,7 @@ function parseCsvLine(line){
 }
 function parseAttendanceCsvData(text){
   const lines=String(text||'').replace(/^\ufeff/,'').split(/\r?\n/).filter(Boolean);
+  if(!lines.length||!lines[0].includes('예배일')||!lines[0].includes('상태'))throw new Error('출석 CSV 형식이 아닙니다.');
   const attendance={},visitorEntries=[];
   lines.slice(1).forEach(line=>{
     const cols=parseCsvLine(line);
@@ -1164,7 +1186,7 @@ function parseAttendanceCsvData(text){
 }
 function parseAttendanceCsvText(text){return parseAttendanceCsvData(text).attendance}
 async function loadGitHubAttendance(force=false){
-  const date=$('#attendanceDate').value;
+  const date=$('#attendanceDate').value, service=currentServiceType();
   const statusEl=$('#remoteAttendanceStatus');
   const local=getAttendance();
   if(!force&&Object.keys(local).length){
@@ -1179,6 +1201,7 @@ async function loadGitHubAttendance(force=false){
     const response=await fetch(`./${attendanceCsvFilename(date)}?v=${Date.now()}`,{cache:'no-store'});
     if(!response.ok)throw new Error('not found');
     const parsed=parseAttendanceCsvData(await response.text());
+    if(date!==$('#attendanceDate').value||service!==currentServiceType())return;
     saveAttendance(parsed.attendance);
     saveVisitorEntries(parsed.visitorEntries||[]);
     syncVisitorInputs();
@@ -1199,6 +1222,7 @@ async function loadGitHubAttendance(force=false){
 
 function exportAttendanceCsv(){
   const date=$('#attendanceDate').value,obj=getAttendance();
+  if(!Y.hasDate(date)){alert('선택한 관리 연도의 날짜를 입력해 주세요.');return;}
   registerAttendanceIndexRecord(date,currentServiceType());
   const lines=[['예배일','예배종류','소속1','가족코드','가정','성명','직분','상태']];
   D.families.forEach(f=>f.members.forEach(m=>lines.push([date,currentServiceType(),m.group1||'소속 미지정',f.code,f.label,m.name,m.position||'',({present:'출석',online:'온라인',absent:'결석'}[obj[m.name]]||'미체크')])));
@@ -1210,6 +1234,10 @@ function exportAttendanceCsv(){
 function importAttendanceCsv(file){
   const reader=new FileReader();
   reader.onload=()=>{
+    const csvLines=String(reader.result||'').replace(/^\ufeff/,'').split(/\r?\n/);
+    const firstData=csvLines.find((line,i)=>i>0&&line.trim());
+    const rowDate=firstData?.match(/^\s*"?(\d{4}-\d{2}-\d{2})"?[,\t]/)?.[1];
+    if(rowDate&&rowDate!==$('#attendanceDate').value){alert('CSV 날짜와 선택한 예배일이 다릅니다. 날짜를 먼저 맞춰 주세요.');return;}
     const parsed=parseAttendanceCsvData(reader.result);
     saveAttendance(parsed.attendance);
     saveVisitorEntries(parsed.visitorEntries||[]);
@@ -1364,10 +1392,10 @@ function isoDate(d){return new Date(d.getTime()-d.getTimezoneOffset()*60000).toI
 function occurrenceDates(base,service,count=12){
   const d=new Date(base+'T12:00:00'),wd=serviceWeekday(service);
   d.setDate(d.getDate()-((d.getDay()-wd+7)%7));
-  const arr=[];for(let i=0;i<count;i++){arr.push(isoDate(d));d.setDate(d.getDate()-7)}return arr;
+  const arr=[];for(let i=0;i<count;i++){const date=isoDate(d);if(Y.hasDate(date))arr.push(date);d.setDate(d.getDate()-7)}return arr;
 }
 async function fetchAttendanceCount(date,service){
-  if(date>appTodayISO())return null;
+  if(!Y.hasDate(date)||date>Y.today())return null;
   const key='gunpoAttendance:'+date+':'+service;
 
   // 공개된 GitHub CSV를 항상 먼저 확인합니다.
@@ -1409,7 +1437,7 @@ function monthKey(date){
   return `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}`;
 }
 function currentYearMonths(){
-  const now=new Date(),year=now.getFullYear(),currentMonth=now.getMonth()+1,arr=[];
+  const year=Y.year,currentMonth=Number(Y.month().slice(5,7)),arr=[];
   for(let month=1;month<=currentMonth;month++)arr.push({key:`${year}-${String(month).padStart(2,'0')}`,label:`${month}월`,year,month,current:month===currentMonth});
   return arr;
 }
@@ -1424,7 +1452,7 @@ function serviceDatesInMonth(year,month,service){
 async function loadHomeMonthlyAttendance(){
   const service=$('#homeAttendanceService').value;
   const status=$('#homeAttendanceStatus'),root=$('#homeMonthlyAttendanceChart');
-  const year=new Date().getFullYear(),goal=getGoal(),currentMonth=new Date().getMonth()+1;
+  const year=Y.year,goal=getGoal(),currentMonth=Number(Y.month().slice(5,7));
   status.className='remote-status';
   status.textContent=`${year}년 ${service} 월별 출석 자료를 불러오는 중입니다...`;
   root.classList.add('compact');
@@ -1459,7 +1487,7 @@ async function loadHomeMonthlyAttendance(){
 function currentWeekRange(){
   // 교회 주간 기준: 일요일부터 토요일까지.
   // 월요일에 앱을 열어도 직전 일요일 예배가 '이번 주' 카드에 포함됩니다.
-  const now=new Date();
+  const now=new Date(Y.ref()+"T12:00:00");
   const sunday=new Date(now);
   sunday.setHours(12,0,0,0);
   sunday.setDate(now.getDate()-now.getDay());
@@ -1478,16 +1506,16 @@ async function loadHomeWeeklyAttendance(){
   const period=$('#homeWeeklyAttendancePeriod');
   if(!root||!status)return;
   const {sunday,saturday}=currentWeekRange();
-  const start=isoDate(sunday),end=isoDate(saturday);
+  const start=isoDate(sunday)<Y.first?Y.first:isoDate(sunday),end=isoDate(saturday)>Y.last?Y.last:isoDate(saturday);
   if(period)period.textContent=`${start.replaceAll('-','.')} ~ ${end.replaceAll('-','.')}`;
   status.className='remote-status';
   status.textContent='이번 주 출석 CSV와 기기 저장자료를 확인하는 중입니다…';
   root.innerHTML='';
-  const services=['성결예배','구령예배','수요예배','금요기도회','새벽기도','소그룹모임','부흥집회','기타'];
+  const services=['성결예배','구령예배','수요예배','금요기도회','새벽기도','소그룹모임','부흥집회','기타','주일학교','학생부','청년부'];
   const rows=[];
   for(const service of services){
     const date=dateForWeekday(sunday,serviceWeekday(service));
-    if(date>appTodayISO())continue;
+    if(!Y.hasDate(date)||date>Y.today())continue;
     const count=await fetchAttendanceCount(date,service);
     if(count!==null)rows.push({service,date,count});
   }
@@ -1520,7 +1548,7 @@ function formatSyncTime(ts){
 function updateLastSyncText(){
   const el=$('#lastSyncText');
   if(!el)return;
-  const ts=localStorage.getItem('gesmsLastDataSync');
+  const ts=localStorage.getItem('gesmsLastDataSync:'+Y.year);
   el.textContent='마지막 동기화: '+formatSyncTime(ts);
 }
 async function syncPublishedData(options={}){
@@ -1548,7 +1576,7 @@ async function syncPublishedData(options={}){
     // 핵심 수정:
     // 실제 GitHub에 존재하는 출석 CSV 목록만 가져온 뒤,
     // 해당 월 파일들을 출석메뉴와 동일한 localStorage 구조로 저장합니다.
-    const attendanceSync=await syncAttendanceMonthFromGitHub(monthPrefix);
+    const attendanceSync=await syncAttendanceMonthFromGitHub(monthPrefix,!silent);
 
     // 새로 저장된 출석자료를 기준으로 화면을 다시 계산합니다.
     const jobs=[];
@@ -1564,7 +1592,7 @@ async function syncPublishedData(options={}){
     const renderFailed=results.filter(x=>x.status==='rejected').length;
 
     const now=Date.now();
-    localStorage.setItem('gesmsLastDataSync',String(now));
+    localStorage.setItem('gesmsLastDataSync:'+Y.year,String(now));
     updateLastSyncText();
 
     if(status&&!silent){
@@ -1586,15 +1614,15 @@ async function syncPublishedData(options={}){
   }
 }
 function autoSyncPublishedData(){
-  const last=Number(localStorage.getItem('gesmsLastDataSync')||0);
+  const last=Number(localStorage.getItem('gesmsLastDataSync:'+Y.year)||0);
   if(Date.now()-last>120000)syncPublishedData({silent:true});
 }
 
-function getGoal(){return Number(localStorage.getItem('gunpoAttendanceGoal')||60)}
-function setGoal(value){localStorage.setItem('gunpoAttendanceGoal',String(value))}
+function getGoal(){return Number(localStorage.getItem('gunpoAttendanceGoal:'+Y.year)||(Y.year===2026?localStorage.getItem('gunpoAttendanceGoal'):null)||60)}
+function setGoal(value){localStorage.setItem('gunpoAttendanceGoal:'+Y.year,String(value))}
 async function updateAttendanceGoal(){
-  const goal=getGoal(),dates=occurrenceDates(isoDate(new Date()),'성결예배',1);
-  const current=await fetchAttendanceCount(dates[0],'성결예배');
+  const goal=getGoal(),dates=occurrenceDates(Y.ref(),'성결예배',1);
+  const current=dates.length?await fetchAttendanceCount(dates[0],'성결예배'):null;
   const count=current===null?0:current,rate=goal?Math.round(count/goal*100):0;
   $('#attendanceGoal').value=goal;
   $('#attendanceGoalCurrent').textContent=current===null?'최근 출석 자료 없음':`최근 출석 ${count}명`;
@@ -1603,6 +1631,7 @@ async function updateAttendanceGoal(){
 }
 
 async function fetchAttendanceObject(date,service){
+  if(!Y.hasDate(date)||date>Y.today())return null;
   const key='gunpoAttendance:'+date+':'+service;
   try{
     const r=await fetch(`./attendance-${date}-${safeServiceName(service)}.csv?v=${Date.now()}`,{cache:'no-store'});
@@ -1677,17 +1706,17 @@ async function installPwa(){
 }
 function allAttendanceLocalStorage(){
   const data={};
-  for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k&&k.startsWith('gunpoAttendance:'))data[k]=localStorage.getItem(k)}
+  for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k&&(k.startsWith('gunpoAttendance:')||k.startsWith('gunpoVisitors:')||k.startsWith('gunpoAttendanceGoal:')))data[k]=localStorage.getItem(k)}
   return data;
 }
 function backupAllData(){
-  const payload={version:'6.0',createdAt:new Date().toISOString(),attendance:allAttendanceLocalStorage(),goal:localStorage.getItem('gunpoAttendanceGoal')||'60',largeText:localStorage.getItem('gunpoLargeText')||'false'};
+  const payload={version:'12.0',createdAt:new Date().toISOString(),attendance:allAttendanceLocalStorage(),goal:localStorage.getItem('gunpoAttendanceGoal:2026')||localStorage.getItem('gunpoAttendanceGoal')||'60',largeText:localStorage.getItem('gunpoLargeText')||'false'};
   const blob=new Blob([JSON.stringify(payload,null,2)],{type:'application/json'}),a=document.createElement('a');
   a.href=URL.createObjectURL(blob);a.download=`gunpo-eunhye-backup-${new Date().toISOString().slice(0,10)}.json`;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
 }
 function restoreAllData(file){
   const reader=new FileReader();
-  reader.onload=()=>{try{const p=JSON.parse(reader.result);Object.entries(p.attendance||{}).forEach(([k,v])=>localStorage.setItem(k,v));if(p.goal!=null)localStorage.setItem('gunpoAttendanceGoal',String(p.goal));if(p.largeText!=null)localStorage.setItem('gunpoLargeText',String(p.largeText));applyLargeText();renderFinanceDashboard();updateAttendanceGoal();renderAttendance();alert('백업 복원이 완료되었습니다.')}catch(e){alert('올바른 백업 파일이 아닙니다.')}};
+  reader.onload=()=>{try{const p=JSON.parse(reader.result);Object.entries(p.attendance||{}).forEach(([k,v])=>localStorage.setItem(k,v));if(p.goal!=null&&!Object.hasOwn(p.attendance||{},'gunpoAttendanceGoal:2026'))localStorage.setItem('gunpoAttendanceGoal:2026',String(p.goal));if(p.largeText!=null)localStorage.setItem('gunpoLargeText',String(p.largeText));applyLargeText();renderFinanceDashboard();updateAttendanceGoal();renderAttendance();alert('백업 복원이 완료되었습니다.')}catch(e){alert('올바른 백업 파일이 아닙니다.')}};
   reader.readAsText(file,'utf-8');
 }
 function applyLargeText(){
@@ -1696,7 +1725,7 @@ function applyLargeText(){
 }
 function toggleLargeText(){localStorage.setItem('gunpoLargeText',localStorage.getItem('gunpoLargeText')==='true'?'false':'true');applyLargeText()}
 function resetLocalRecords(){
-  if(!confirm('이 휴대폰에 저장된 출석 기록과 설정을 모두 지울까요? GitHub CSV는 삭제되지 않습니다.'))return;
+  if(!confirm('이 기기에 저장된 모든 연도의 출석 기록과 설정을 지울까요? GitHub에 업로드한 CSV는 삭제되지 않습니다. 저장하지 않은 기록은 복구할 수 없습니다.'))return;
   const keys=[];for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k&&k.startsWith('gunpo'))keys.push(k)}keys.forEach(k=>localStorage.removeItem(k));
   applyLargeText();renderAttendance();updateAttendanceGoal();alert('이 기기의 저장 기록을 초기화했습니다.');
 }
@@ -1709,23 +1738,23 @@ function jumpToPage(page){
 
 let NOTICE_DATA=window.NOTICE_DATA||[];
 let EVENT_DATA=window.EVENT_DATA||[];
-function appTodayISO(){return isoDate(new Date())}
+function appTodayISO(){return Y.ref()}
 function appFormatDate(iso){
   const m=String(iso||'').match(/^(\d{4})-(\d{2})-(\d{2})$/);
   return m?`${Number(m[2])}월 ${Number(m[3])}일`:String(iso||'');
 }
 function activeNoticeData(){
   const today=appTodayISO();
-  return NOTICE_DATA.filter(n=>(!n.start||n.start<=today)&&(!n.end||n.end>=today))
+  return NOTICE_DATA.filter(n=>(!n.end||n.end>=Y.first)&&(!n.start||n.start<=Y.last)&&(Y.archive||((!n.start||n.start<=today)&&(!n.end||n.end>=today))))
     .sort((a,b)=>(b.important==='Y')-(a.important==='Y')||String(a.start).localeCompare(String(b.start)));
 }
 function upcomingEventData(){
   const today=appTodayISO();
-  const church=EVENT_DATA.filter(e=>!e.date||e.date>=today).map(e=>({...e,source:e.source||'교회일정'}));
+  const church=EVENT_DATA.filter(e=>Y.hasDate(e.date)&&(Y.archive||e.date>=today)).map(e=>({...e,source:e.source||'교회일정'}));
   const mission=(window.MISSION_PROJECTS||[]).filter(p=>{
     const start=String(p['시작일']||p['종료일']||'');
     const end=String(p['종료일']||p['시작일']||'');
-    return (start&&start>=today)||(end&&end>=today);
+    return Y.archive||((start&&start>=today)||(end&&end>=today));
   }).map(p=>({
     date:String(p['시작일']||p['종료일']||''),
     endDate:String(p['종료일']||''),
@@ -1761,7 +1790,7 @@ function renderOfficeData(){
   $('#homeNotices').innerHTML=appNoticeHtml(3);
   const activeHtml=appNoticeHtml();
   const today=appTodayISO();
-  const past=NOTICE_DATA.filter(n=>n.end&&n.end<today).sort((a,b)=>String(b.end).localeCompare(String(a.end)));
+  const past=NOTICE_DATA.filter(n=>!Y.archive&&n.end&&n.end>=Y.first&&n.end<today).sort((a,b)=>String(b.end).localeCompare(String(a.end)));
   const pastHtml=past.length?`<details class="past-notices"><summary>지난 공지 ${past.length}건 보기</summary>${past.map(n=>{const period=n.start&&n.end&&n.start!==n.end?`${appFormatDate(n.start)} ~ ${appFormatDate(n.end)}`:appFormatDate(n.start||n.end);return `<article class="notice expired"><time>${esc(period)} · 종료</time><strong>${esc(n.title)}</strong><p>${esc(n.body)}</p></article>`}).join('')}</details>`:'';
   $('#allNotices').innerHTML=activeHtml+pastHtml;
   const events=upcomingEventData();
@@ -1775,7 +1804,7 @@ function bindClick(selector,handler){const el=$(selector);if(el)el.onclick=handl
 function bindChange(selector,handler){const el=$(selector);if(el)el.onchange=handler}
 
 
-const FINANCE_MONTHS=window.FINANCE_MONTHS||{};
+const FINANCE_MONTHS=Object.fromEntries(Object.entries(window.FINANCE_MONTHS||{}).filter(([k])=>k.startsWith(Y.year+'-')));
 let currentFinanceKey='';
 
 function money(value){return Number(value||0).toLocaleString('ko-KR')+'원'}
@@ -1890,7 +1919,7 @@ function renderFinanceMonthlyChart(){
       <text class="finance-line-label" x="${L-8}" y="${yy+4}" text-anchor="end">${Math.round(val/1000000)}백만</text>`;
   }).join('');
 
-  const xLabels=rows.map((r,i)=>`<text class="finance-line-label" x="${x(i)}" y="${H-15}" text-anchor="middle">${financeMonthLabel(r.key).replace('2026년 ','')}</text>`).join('');
+  const xLabels=rows.map((r,i)=>`<text class="finance-line-label" x="${x(i)}" y="${H-15}" text-anchor="middle">${financeMonthLabel(r.key).replace(Y.year+'년 ','')}</text>`).join('');
 
   function dots(field, cls, valueOffset){
     return rows.map((r,i)=>`
@@ -1926,7 +1955,7 @@ function renderFinanceMonthlyChart(){
   if(historyBody){
     historyBody.innerHTML=rows.map(r=>`
       <tr class="${r.key===currentFinanceKey?'is-current':''}">
-        <td>${financeMonthLabel(r.key).replace('2026년 ','')}</td>
+        <td>${financeMonthLabel(r.key).replace(Y.year+'년 ','')}</td>
         <td>${money(r.income)}</td>
         <td>${money(r.expense)}</td>
         <td>${money(r.balance)}</td>
@@ -1938,7 +1967,15 @@ function renderFinanceDashboard(){
   const keys=Object.keys(FINANCE_MONTHS).sort().reverse();
   if(!currentFinanceKey&&keys.length)currentFinanceKey=keys[0];
   const FDATA=FINANCE_MONTHS[currentFinanceKey];
-  if(!FDATA)return;
+  if(!FDATA){
+    setTextSafe('#financePeriod',Y.year+'년 재정현황(미등록)');
+    ['financeIncome','financeExpense','financeBalance','financeBudget','financeMonthlyIncome','financeMonthlyExpense'].forEach(id=>setTextSafe('#'+id,'—'));
+    ['financeIncomeBudget','financeIncomeRate','financeExpenseBudget','financeExpenseRate'].forEach(id=>setTextSafe('#'+id,''));
+    $('#financeMonth').innerHTML='<option>등록된 월 없음</option>';
+    $('#financeIncomeGroups').innerHTML='<div class="empty">등록된 수입 자료가 없습니다.</div>';
+    $('#financeExpenseGroups').innerHTML='<div class="empty">등록된 지출 자료가 없습니다.</div>';
+    renderFinanceMonthlyChart();return;
+  }
   const s=FDATA.summary;
   setTextSafe('#financePeriod',financeMonthLabel(currentFinanceKey)+' 재정현황(누적)');
   setTextSafe('#financeIncome',money(s.income));
@@ -2000,17 +2037,15 @@ function dedupeAttendanceRecords(records){
 function attendanceIndexLocalKey(){return 'gesmsV10AttendanceIndexV2'}
 function normalizeAttendanceIndex(data){
   const arr=Array.isArray(data)?data:(Array.isArray(data.records)?data.records:[]);
-  const seen=new Set();
-  return arr.map(x=>({
-    date:String(x.date||'').slice(0,10),
-    service:normalizeServiceName(x.service),
-    file:String(x.file||'').trim()
-  })).filter(x=>{
-    if(!/^\d{4}-\d{2}-\d{2}$/.test(x.date)||!ALL_SERVICES.includes(x.service))return false;
-    if(!x.file)x.file=`attendance-${x.date}-${safeServiceName(x.service)}.csv`;
-    const key=x.date+'|'+x.service;
-    if(seen.has(key))return false;seen.add(key);return true;
-  }).sort((a,b)=>a.date.localeCompare(b.date)||ALL_SERVICES.indexOf(a.service)-ALL_SERVICES.indexOf(b.service));
+  const byKey=new Map();
+  arr.map(x=>({date:String(x.date||'').slice(0,10),service:normalizeServiceName(x.service),file:String(x.file||'').trim()})).forEach(x=>{
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(x.date)||!ALL_SERVICES.includes(x.service))return;
+    const canonical=`attendance-${x.date}-${safeServiceName(x.service)}.csv`;
+    if(!x.file)x.file=canonical;
+    const key=x.date+'|'+x.service,old=byKey.get(key);
+    if(!old||x.file===canonical)byKey.set(key,x);
+  });
+  return [...byKey.values()].sort((a,b)=>a.date.localeCompare(b.date)||ALL_SERVICES.indexOf(a.service)-ALL_SERVICES.indexOf(b.service));
 }
 function getLocalAttendanceIndex(){
   try{return normalizeAttendanceIndex(JSON.parse(localStorage.getItem(attendanceIndexLocalKey())||'[]'))}catch(e){return []}
@@ -2027,8 +2062,8 @@ function registerAttendanceIndexRecord(date,service){
   if(found)found.file=file;else records.push({date,service,file});
   return saveLocalAttendanceIndex(records);
 }
-const GITHUB_REPO_OWNER='cjy3757-stack';
-const GITHUB_REPO_NAME='gesms-v10';
+const GITHUB_REPO_OWNER=Y.repo?.owner||'';
+const GITHUB_REPO_NAME=Y.repo?.name||'';
 const GITHUB_BRANCHES=['main','master'];
 
 function decodeGitHubUnicodeName(value){
@@ -2050,6 +2085,7 @@ function attendanceRecordFromPath(path){
   return {date:match[1],service,file:clean};
 }
 async function fetchGitHubAttendanceFiles(){
+  if(!Y.repo)return fetchLegacyAttendanceIndex();
   let lastError=null;
 
   // 1순위: 저장소 루트의 실제 파일 목록을 Contents API로 직접 확인합니다.
@@ -2128,11 +2164,11 @@ async function scanGitHubAttendanceFiles(){
   }
 }
 
-async function fetchFullAttendanceRecord(record){
-  const localUrl=`${encodeURI('./'+record.file)}?v=${Date.now()}`;
+async function fetchFullAttendanceRecord(record,allowRaw=true){
+  const localUrl=`${'./'+record.file.split('/').map(encodeURIComponent).join('/')}?v=${Date.now()}`;
   const rawUrl=`https://raw.githubusercontent.com/${GITHUB_REPO_OWNER}/${GITHUB_REPO_NAME}/main/${record.file.split('/').map(encodeURIComponent).join('/')}?v=${Date.now()}`;
 
-  for(const url of [localUrl,rawUrl]){
+  for(const url of Y.repo&&allowRaw?[localUrl,rawUrl]:[localUrl]){
     try{
       const r=await fetch(url,{cache:'no-store'});
       if(!r.ok)continue;
@@ -2150,9 +2186,20 @@ function saveSyncedAttendanceToLocal(record,parsed){
   registerAttendanceIndexRecord(record.date,service);
 }
 
-async function syncAttendanceMonthFromGitHub(monthPrefix){
-  const allRecords=await fetchGitHubAttendanceFiles();
-  const monthRecords=allRecords.filter(x=>x.date.startsWith(monthPrefix));
+async function syncAttendanceMonthFromGitHub(monthPrefix,forceProbe=false){
+  const allRecords=await fetchRemoteAttendanceIndex();
+  const monthRecords=allRecords.filter(x=>x.date.startsWith(monthPrefix)&&Y.hasDate(x.date));
+  // The manifest/API may lag just after upload. On manual sync, check unpublished paths directly.
+  const knownKeys=new Set(monthRecords.map(x=>x.date+'|'+x.service));
+  const probeRecords=[];
+  if(forceProbe&&monthPrefix.startsWith(Y.year+'-')){
+    const [year,mon]=monthPrefix.split('-').map(Number);
+    for(let day=1;day<=new Date(year,mon,0).getDate();day++){
+      const date=monthPrefix+'-'+String(day).padStart(2,'0');
+      if(date>Y.today())break;
+      for(const service of ALL_SERVICES){if(!knownKeys.has(date+'|'+service))probeRecords.push({date,service,file:`attendance-${date}-${safeServiceName(service)}.csv`})}
+    }
+  }
 
   let success=0,failed=0;
   const failedRecords=[];
@@ -2174,6 +2221,20 @@ async function syncAttendanceMonthFromGitHub(monthPrefix){
   }
 
   await Promise.all(Array.from({length:Math.min(concurrency,Math.max(1,monthRecords.length))},worker));
+  let probeCursor=0;
+  if(probeRecords.length){
+    const best=[];
+    async function probeWorker(){
+      while(probeCursor<probeRecords.length){
+        const record=probeRecords[probeCursor++];
+        const loaded=await fetchFullAttendanceRecord(record,false);
+        if(loaded){saveSyncedAttendanceToLocal(record,loaded.parsed);best.push(record);success++;}
+      }
+    }
+    await Promise.all(Array.from({length:12},probeWorker));
+    monthRecords.push(...best);
+  }
+
 
   return {
     total:monthRecords.length,
@@ -2185,9 +2246,9 @@ async function syncAttendanceMonthFromGitHub(monthPrefix){
 }
 
 async function fetchIndexedAttendanceRecord(record){
-  const localUrl=`${encodeURI('./'+record.file)}?v=${Date.now()}`;
+  const localUrl=`${'./'+record.file.split('/').map(encodeURIComponent).join('/')}?v=${Date.now()}`;
   const rawUrl=`https://raw.githubusercontent.com/${GITHUB_REPO_OWNER}/${GITHUB_REPO_NAME}/main/${record.file.split('/').map(encodeURIComponent).join('/')}?v=${Date.now()}`;
-  for(const url of [localUrl,rawUrl]){
+  for(const url of Y.repo?[localUrl,rawUrl]:[localUrl]){
     try{
       const r=await fetch(url,{cache:'no-store'});
       if(!r.ok)continue;
@@ -2210,6 +2271,7 @@ async function probeMonthlyAttendanceFiles(year,mon,note){
   const candidates=[];
   for(let day=1;day<=days;day++){
     const date=`${year}-${String(mon).padStart(2,'0')}-${String(day).padStart(2,'0')}`;
+    if(date>Y.today()||!Y.hasDate(date))continue;
     ALL_SERVICES.forEach(service=>candidates.push({date,service,file:`attendance-${date}-${safeServiceName(service)}.csv`}));
   }
   const found=[];
@@ -2437,6 +2499,7 @@ window.addEventListener('unhandledrejection',function(e){
 });
 
 async function init(){
+Y.init();
 setupMainNavigation();
 if(window.loadLatestMemberExcel)await window.loadLatestMemberExcel();
 if(window.GESMS_RENDER_PASTORAL_STATS)window.GESMS_RENDER_PASTORAL_STATS();
@@ -2471,11 +2534,19 @@ const bm={};for(let i=1;i<=12;i++)bm[`${i}월`]=(D.stats&&D.stats.birthMonths&&D
   $('#birthdayMonth').value=String(new Date().getMonth()+1);
   $('#birthdayMonth').addEventListener('change',renderBirthdayList);
   renderBirthdayList();renderSolarBirthdayHome();allGroups.forEach(x=>{$('#familyGroup').insertAdjacentHTML('beforeend',`<option>${esc(x)}</option>`);$('#memberGroup').insertAdjacentHTML('beforeend',`<option>${esc(x)}</option>`)});allPositions.forEach(x=>$('#positionFilter').insertAdjacentHTML('beforeend',`<option>${esc(x)}</option>`));
-  const months=[...new Set(S.map(x=>x.date.slice(5,7)))].sort();months.forEach(m=>$('#serviceMonth').insertAdjacentHTML('beforeend',`<option value="${m}">${Number(m)}월</option>`));const currentMonth=String(new Date().getMonth()+1).padStart(2,'0');$('#serviceMonth').value=months.includes(currentMonth)?currentMonth:'';
+  const months=[...new Set(S.map(x=>x.date.slice(5,7)))].sort();months.forEach(m=>$('#serviceMonth').insertAdjacentHTML('beforeend',`<option value="${m}">${Number(m)}월</option>`));const currentMonth=Y.month().slice(5,7);$('#serviceMonth').value=months.includes(currentMonth)?currentMonth:'';
   $('#serviceMonth').addEventListener('change',renderServices);$('#serviceSearch').addEventListener('input',renderServices);renderServices();
-  const now=new Date(),sunday=new Date(now);sunday.setDate(now.getDate()-now.getDay());$('#attendanceDate').value=sunday.toISOString().slice(0,10);
+  const now=new Date(Y.ref()+'T12:00:00'),sunday=new Date(now);sunday.setDate(now.getDate()-now.getDay());
+  const initialDate=Y.hasDate(isoDate(sunday))?isoDate(sunday):Y.first;
+  $('#attendanceDate').value=initialDate;
+  for(const id of ['attendanceDate','statsDate','careDate','attendanceCalendarMonth']){
+    const el=$('#'+id),month=id==='attendanceCalendarMonth';
+    el.min=month?Y.first.slice(0,7):Y.first;el.max=month?Y.last.slice(0,7):Y.last;
+    el.addEventListener('change',()=>{if(!el.value||el.value<el.min||el.value>el.max){el.value=month?Y.month():initialDate;}},true);
+  }
+  if(Y.archive){const h=document.querySelector('#homeWeeklyAttendancePeriod').previousElementSibling;if(h)h.textContent='✅ 연말 마지막 주 출석현황';const eh=$('#homeEvents')?.previousElementSibling;if(eh)eh.textContent='📅 보관 연도 교회일정 · 일만상상';}
   $('#attendanceDate').addEventListener('change',()=>{renderAttendanceExtras();syncVisitorInputs();loadGitHubAttendance(false)});
-  $('#attendanceService').addEventListener('change',()=>{renderAttendanceExtras();syncVisitorInputs();loadGitHubAttendance(false)});$('#attendanceSearch').addEventListener('input',renderAttendance);
+  $('#attendanceService').addEventListener('change',()=>{renderAttendanceExtras();syncVisitorInputs();loadGitHubAttendance(false)});$('#attendanceSearch').addEventListener('input',renderAttendance);$('#clearAttendanceSearch').onclick=()=>{$('#attendanceSearch').value='';renderAttendance()};
   $('#markAllPresent').onclick=()=>{const o={};D.members.forEach(m=>o[m.name]='present');saveAttendance(o);renderAttendance()};
   $('#clearAttendance').onclick=()=>{if(confirm('선택한 날짜의 교인 출석과 방문자 기록을 모두 지울까요?')){localStorage.removeItem(attendanceKey($('#attendanceDate').value));localStorage.removeItem(visitorKey($('#attendanceDate').value));syncVisitorInputs();renderAttendance()}};
   $('#loadGitHubAttendance').onclick=()=>loadGitHubAttendance(true);$('#exportAttendance').onclick=exportAttendanceCsv;$('#importAttendanceBtn').onclick=()=>$('#importAttendance').click();
@@ -2483,11 +2554,11 @@ const bm={};for(let i=1;i<=12;i++)bm[`${i}월`]=(D.stats&&D.stats.birthMonths&&D
   document.querySelectorAll('[data-att-view]').forEach(b=>b.onclick=()=>{attendanceView=b.dataset.attView;renderCompactAttendance()});
   $('#sharePresent').onclick=sharePresentList;$('#copyPresent').onclick=copyPresentList;$('#shareAbsent').onclick=shareAbsentList;$('#copyAbsent').onclick=copyAbsentList;$('#exportAbsent').onclick=exportAbsentCsv;
   const calendarMonth=$('#attendanceCalendarMonth');
-  if(calendarMonth)calendarMonth.value=new Date().toISOString().slice(0,7);
-  bindClick('#refreshAttendanceCalendar',loadMonthlyAttendanceCalendar);
+  if(calendarMonth)calendarMonth.value=Y.month();
+  bindClick('#refreshAttendanceCalendar',()=>loadMonthlyAttendanceCalendar(true));
   bindClick('#refreshAllAttendanceStats',refreshAllAttendanceStats);
   bindClick('#scanGitHubAttendance',scanGitHubAttendanceFiles);
-  bindChange('#attendanceCalendarMonth',loadMonthlyAttendanceCalendar);
+  bindChange('#attendanceCalendarMonth',()=>loadMonthlyAttendanceCalendar(false));
   $('#statsDate').value=$('#attendanceDate').value;$('#statsService').value='성결예배';$('#careDate').value=$('#attendanceDate').value;$('#careService').value='성결예배';$('#refreshCare').onclick=loadCareManagement;$('#shareCare').onclick=shareCareList;$('#copyCare').onclick=copyCareList;$('#refreshStats').onclick=loadAttendanceStats;$('#statsService').onchange=loadAttendanceStats;$('#statsDate').onchange=loadAttendanceStats;
   $('#homeAttendanceService').onchange=loadHomeMonthlyAttendance;$('#refreshHomeAttendance').onclick=loadHomeMonthlyAttendance;loadHomeMonthlyAttendance();
   bindClick('#refreshWeeklyAttendance',loadHomeWeeklyAttendance);
@@ -2525,7 +2596,7 @@ if(window.initPrayerMinistry)window.initPrayerMinistry();
   if('serviceWorker'in navigator){
     let refreshing=false;
     navigator.serviceWorker.addEventListener('controllerchange',()=>{if(refreshing)return;refreshing=true;location.reload()});
-    navigator.serviceWorker.register('./sw.js?v=11.2.4').then(reg=>reg.update()).catch(e=>console.error('서비스워커 등록 오류',e));
+    navigator.serviceWorker.register('./sw.js?v=12.0-stable').then(reg=>reg.update()).catch(e=>console.error('서비스워커 등록 오류',e));
   }}
 init().catch(e=>{
   console.error('앱 초기화 오류:',e);showAppDiagnostic(e&&e.message?e.message:String(e));
@@ -2538,18 +2609,18 @@ init().catch(e=>{
 <script>
 (function(){
   function applyGesmsVersion(){
-    var v=(window.GESMS_APP_VERSION||'V11.2.4').replace(/\s+Stable$/,'');
+    var v=(window.GESMS_APP_VERSION||'V12.0').replace(/\s+Stable$/,'');
     var label=window.GESMS_APP_LABEL||(v+' Stable');
-    var build=window.GESMS_BUILD_DATE||'2026-09-06';
+    var build=window.GESMS_BUILD_DATE||'2027-01-02';
 
-    document.title='GunpoEunhye Smart Ministry System (GESMS) '+v;
+    document.title='GunpoEunhye Smart Ministry System (GESMS) '+label;
 
     var map={
-      appVersionHeader:v,
-      appVersionKorean:v,
-      appVersionBadge:v,
-      appVersionNotice:v,
-      appVersionSystem:v,
+      appVersionHeader:label,
+      appVersionKorean:label,
+      appVersionBadge:label,
+      appVersionNotice:label,
+      appVersionSystem:label,
       appVersionFooter:label,
       appBuildFooter:'Build : '+build
     };

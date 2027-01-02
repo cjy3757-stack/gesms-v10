@@ -1,8 +1,9 @@
 /* GESMS V10.0 Release - robust Excel office data loader */
 (function(){
   'use strict';
-  const OWNER='cjy3757-stack';
-  const REPO='gesms-v10';
+  const Y=window.GESMS_YEAR;
+  const OWNER=Y.repo?.owner||'';
+  const REPO=Y.repo?.name||'';
   const BRANCHES=['main','master'];
   const NOTICE_MATCH=name=>/^공지사항(?:\([^)]*\)|[_ -].*)?\.xlsx$/i.test(name)||name==='notice.xlsx';
   const EVENT_MATCH=name=>/^교회일정(?:\([^)]*\)|[_ -].*)?\.xlsx$/i.test(name)||name==='events.xlsx';
@@ -62,6 +63,7 @@
     throw new Error(`필수 열(${required.join(', ')})을 찾지 못했습니다.`);
   }
   async function githubFiles(){
+    if(!Y.repo||Y.year!==2026)return [];
     let last='';
     for(const branch of BRANCHES){
       try{
@@ -90,7 +92,7 @@
     // 휴대폰/PWA에서는 같은 출처의 파일을 먼저 읽어 외부 GitHub API 차단·지연 영향을 받지 않습니다.
     for(const name of aliases){
       try{
-        const url=new URL('./'+name,location.href).href;
+        const url=new URL(Y.file(name),location.href).href;
         return {rows:await parseXlsx(await fetchBuffer(url,name)),name};
       }catch(e){last=e.message||String(e);}
     }
@@ -139,13 +141,13 @@
     const results=await Promise.allSettled([fetchWorkbook('notice'),fetchWorkbook('event')]);
     const messages=[];
     if(results[0].status==='fulfilled'){
-      window.NOTICE_DATA=rowsToNotices(results[0].value.rows);
-      const today=new Date().toISOString().slice(0,10);
+      window.NOTICE_DATA=rowsToNotices(results[0].value.rows).filter(n=>!(n.start||n.end)||((!n.end||n.end>=Y.first)&&(!n.start||n.start<=Y.last)));
+      const today=Y.ref();
       const activeCount=window.NOTICE_DATA.filter(n=>(!n.start||n.start<=today)&&(!n.end||n.end>=today)).length;
       messages.push(`현재 공지 ${activeCount}건 / 전체 ${window.NOTICE_DATA.length}건 (${results[0].value.name})`);
     }else messages.push(`공지 Excel 갱신 실패 · 앱 내장 자료 유지`);
     if(results[1].status==='fulfilled'){
-      window.EVENT_DATA=rowsToEvents(results[1].value.rows);messages.push(`일정 ${window.EVENT_DATA.length}건 (${results[1].value.name})`);
+      window.EVENT_DATA=rowsToEvents(results[1].value.rows).filter(e=>Y.hasDate(e.date));messages.push(`일정 ${window.EVENT_DATA.length}건 (${results[1].value.name})`);
     }else messages.push(`일정 Excel 갱신 실패 · 앱 내장 자료 유지`);
     if(typeof window.refreshOfficeDataFromExcel==='function')window.refreshOfficeDataFromExcel();
     const ok=results.some(r=>r.status==='fulfilled')||Array.isArray(window.EVENT_DATA)||Array.isArray(window.NOTICE_DATA);

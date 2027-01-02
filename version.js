@@ -1,3 +1,3 @@
-window.GESMS_APP_VERSION='V11.2.3';
-window.GESMS_APP_LABEL='V11.2.3 Stable';
-window.GESMS_BUILD_DATE='2026-09-06';
+window.GESMS_APP_VERSION='V12.0';
+window.GESMS_APP_LABEL='V12.0 Stable';
+window.GESMS_BUILD_DATE='2027-01-02';

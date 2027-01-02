@@ -1,8 +1,9 @@
 /* GESMS V10.6 - 군우명단 Excel 자동연동 (성별·출생연도·연령통계 지원) */
 (function(){
   'use strict';
-  const OWNER='cjy3757-stack';
-  const REPO='gesms-v10';
+  const Y=window.GESMS_YEAR;
+  const OWNER=Y.repo?.owner||'';
+  const REPO=Y.repo?.name||'';
   const BRANCHES=['main','master'];
   const FILENAMES=['GESMS_군우명단.xlsx','군우명단.xlsx','members.xlsx'];
   const MATCH=name=>/^(?:GESMS[_ -]*)?군우명단(?:\([^)]*\)|[_ -].*)?\.xlsx$/i.test(name)||/^members(?:[_ -].*)?\.xlsx$/i.test(name);
@@ -43,7 +44,8 @@
       });
     }
 
-    sheets.sort((a,b)=>(/군우|교인|명단|member/i.test(a.name)?0:1)-(/군우|교인|명단|member/i.test(b.name)?0:1));
+    const sheetRank=n=>{const yearMatch=n.includes(String(Y.year)+'년')||n.includes(String(Y.year).slice(2)+'년');return (yearMatch?0:2)+(/군우|교인|명단|member/i.test(n)?0:1);};
+    sheets.sort((a,b)=>sheetRank(a.name)-sheetRank(b.name));
     for(const sheet of sheets){
       const file=zip.file(sheet.path);
       if(!file) continue;
@@ -198,6 +200,7 @@
   }
 
   async function githubFiles(){
+    if(!Y.repo)return [];
     let last='';
     for(const branch of BRANCHES){
       try{
@@ -213,6 +216,16 @@
 
   async function fetchWorkbook(){
     let last='';
+    if(Y.year!==2026){
+      for(const name of FILENAMES){
+        try{const r=await fetch(Y.file(name)+'?v='+Date.now(),{cache:'no-store'});if(r.ok)return {name:Y.year+'년 '+name,...await parseXlsx(await r.arrayBuffer())};}catch(e){}
+      }
+      // Current roster is shared only until a new annual roster is explicitly uploaded.
+      for(const name of FILENAMES){
+        try{const r=await fetch('./'+encodeURIComponent(name)+'?v='+Date.now(),{cache:'no-store'});if(r.ok)return {name:'2026 보관 명단 임시 사용 · '+name,...await parseXlsx(await r.arrayBuffer())};}catch(e){}
+      }
+      throw new Error('선택 연도 군우명단 미등록');
+    }
     try{
       const list=await githubFiles();
       const candidates=list.filter(x=>x.type==='file'&&MATCH(x.name));

@@ -1,10 +1,10 @@
 /* GESMS V10.7.3 - 목양 통계 대시보드 (고정 영역 통합판) */
 (function(){
   'use strict';
-  const VERSION='V10.7.3';
+  const VERSION=window.GESMS_APP_LABEL||'V12.0 Stable';
   const $=s=>document.querySelector(s);
   const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  const year=()=>new Date().getFullYear();
+  const year=()=>window.GESMS_YEAR.year;
   const ageOf=m=>{const y=Number(m&&m.birthYear);return Number.isFinite(y)&&y>1900?year()-y:null};
   const pct=(n,d)=>d?Math.round(n/d*100):0;
 
