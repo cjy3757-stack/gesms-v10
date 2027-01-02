@@ -1,0 +1,1 @@
+window.FINANCE_MONTHS={};
